@@ -51,6 +51,25 @@
 #include "ui_alpha_cs.h"  // kUiAlphaCs: ui_alpha.hlsl compiled by build.ps1
 #include "version.h"
 
+namespace rdx {  // rdx_hooks.cpp: the game's swapchain creation (see HookFactory)
+void SetSwapchainCreators(HRESULT(STDMETHODCALLTYPE* create)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**),
+                          HRESULT(STDMETHODCALLTYPE* createForHwnd)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*,
+                                                                    const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*, IDXGISwapChain1**),
+                          HRESULT(STDMETHODCALLTYPE** origCreate)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**),
+                          HRESULT(STDMETHODCALLTYPE** origCreateForHwnd)(IDXGIFactory2*, IUnknown*, HWND, const DXGI_SWAP_CHAIN_DESC1*,
+                                                                         const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*,
+                                                                         IDXGISwapChain1**));
+}
+
+// NGX's core is one per process, shared by DLSS (dlss.cpp) and Streamline's frame generation, and
+// it must see the same kind of D3D12 objects from both: with ReShade installed, Streamline may get
+// ReShade's device (through the swapchain's queue), and NGX then mixed it with D3D12's own objects
+// handed to DLSS (RE3 with frame generation: crash creating Ray Reconstruction). dlss.cpp unwraps
+// ReShade's objects for NGX only when Streamline isn't running or runs on D3D12's own device.
+bool rdx_IsD3D12Own(void* obj);  // rdx_api.cpp
+static std::atomic<int> s_slDeviceOwn{-1};  // -1: Streamline not started; 1: D3D12's own device; 0: a wrapper
+bool rd_NgxGetsD3D12Own() { return s_slDeviceOwn.load() != 0; }
+
 using namespace reshade::api;
 
 namespace rd {
@@ -208,6 +227,7 @@ constexpr D3D12_RESOURCE_STATES kDepthReadState =
     D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
 void ReleaseDepthCopies() {
+    fsrfg::ForgetInputs();  // FSR frame generation's last inputs point at these
     for (ID3D12Resource*& r : g_depthCopy)
         if (r) r->Release(), r = nullptr;
     g_depthDesc = {};
@@ -1254,23 +1274,11 @@ HRESULT STDMETHODCALLTYPE HookCreateForHwnd(IDXGIFactory2* f, IUnknown* dev, HWN
     return hr;
 }
 
-// Hooks the system DXGI factory's vtable (shared by every factory, ReShade's hooks included).
-bool HookFactory(std::string& error) {
-    wchar_t sys[MAX_PATH] = {};
-    GetSystemDirectoryW(sys, MAX_PATH);
-    HMODULE dxgi = LoadLibraryW((std::wstring(sys) + L"\\dxgi.dll").c_str());
-    using CreateFactory2 = HRESULT(WINAPI*)(UINT, REFIID, void**);
-    auto create = dxgi ? reinterpret_cast<CreateFactory2>(GetProcAddress(dxgi, "CreateDXGIFactory2")) : nullptr;
-    IDXGIFactory2* factory = nullptr;
-    if (!create || FAILED(create(0, IID_PPV_ARGS(&factory)))) {
-        error = "couldn't create a DXGI factory";
-        return false;
-    }
-    const bool ok = Patch(factory, 10, reinterpret_cast<void*>(&HookCreateSwapChain), reinterpret_cast<void**>(&g_createSwapChain)) &&
-                    Patch(factory, 15, reinterpret_cast<void*>(&HookCreateForHwnd), reinterpret_cast<void**>(&g_createForHwnd));
-    factory->Release();
-    if (!ok) error = "couldn't hook swapchain creation";
-    return ok;
+// 2.0: the system DXGI factory's swapchain creation is hooked by the rdx layer (rdx_hooks.cpp);
+// it hands the game's swapchain creation to these (g_create* get the unhooked creation).
+bool HookFactory(std::string&) {
+    rdx::SetSwapchainCreators(&HookCreateSwapChain, &HookCreateForHwnd, &g_createSwapChain, &g_createForHwnd);
+    return true;
 }
 
 // ---------------------------------------------------------------- Streamline
@@ -1364,6 +1372,9 @@ bool InitStreamline(ID3D12Device* device, std::string& error) {
         error = "slSetD3DDevice failed (" + std::to_string(static_cast<int>(r)) + ")";
         return false;
     }
+    s_slDeviceOwn = rdx_IsD3D12Own(device) ? 1 : 0;
+    Log("frame generation: Streamline's device is %s (DLSS hands NGX the same kind)",
+        s_slDeviceOwn.load() ? "D3D12's own" : "a wrapper (ReShade's)");
     LUID luid = device->GetAdapterLuid();
     sl::AdapterInfo adapter{};
     adapter.deviceLUID = reinterpret_cast<uint8_t*>(&luid);
@@ -2045,7 +2056,7 @@ void DrawFrameGenAdvanced() {
         Log("settings: Reflex wait before input %s", g_set.reflexAtInput ? "on" : "off");
     }
     Help("With DLSS frame generation (on by default): Reflex's wait happens on the game's own thread right before it "
-         "reads input (keyboard and mouse, controllers), through the DMC5DLSS_Reflex plugin for REFramework, instead of on "
+         "reads input (keyboard and mouse, controllers), through REFramework (DMC5DLSS is its plugin), instead of on "
          "the render thread after the game has already read the frame's input. In testing (Resident Evil 4) it cut the time from input to "
          "the finished frame by about 14 ms. Off: the wait on the render thread, as in earlier versions. Switches right away.");
 }
@@ -2102,7 +2113,7 @@ extern "C" __declspec(dllexport) void DMC5DLSS_GameFrameStart() {
     g_refFrameAt = Now();
     if (!g_refLogged) {
         g_refLogged = true;
-        Log("Reflex at input: frame start from REFramework's input update (DMC5DLSS_Reflex plugin), thread %lu",
+        Log("Reflex at input: frame start from REFramework's input update, thread %lu",
             static_cast<unsigned long>(GetCurrentThreadId()));
     }
     g_refToken = GameFrameStart();
