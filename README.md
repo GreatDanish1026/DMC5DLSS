@@ -1,14 +1,35 @@
-# DMC5DLSS 1.1.0
+# DMC5DLSS 2.0.2
 
-ReShade add-on for **Devil May Cry 5** (DirectX 12) that replaces the game's TAA with
+REFramework plugin for **Devil May Cry 5** (DirectX 12) that replaces the game's TAA with
 **NVIDIA DLSS** or **AMD FSR 3.1 / FSR 4**, and adds **DLSS frame generation**. The game has no
 upscaler of its own; this gives it native anti-aliasing (DLAA) and upscaling from Quality to
 Performance, with the game's bloom, depth of field, tonemapping (and RenoDX HDR) on top of the
 upscaled image.
 
 DLSS: NVIDIA RTX graphics card (frame generation: RTX 40/50). FSR 3.1: any DirectX 12 graphics
-card; FSR 4: Radeon cards that support it (AMD's runtime picks). ReShade 6.8 or later with add-on
-support, and REFramework for the render resolution dropdown.
+card; FSR 4: Radeon cards that support it (AMD's runtime picks). Needs **REFramework** (plugin
+API 1.15 or later). **ReShade isn't needed any more** (2.0): DMC5DLSS hooks the game's DirectX 12
+calls itself. ReShade can stay installed for other add-ons such as RenoDX HDR, which still work
+with it.
+
+## What's new in 2.0.2
+
+DMC5DLSS goes from 1.1.0 straight to 2.0.2, the version of the Resident Evil mods it shares its
+code with.
+
+- **No ReShade needed.** DMC5DLSS is now one REFramework plugin (`reframework\plugins\DMC5DLSS.dll`)
+  with its own DirectX 12 hooks; what it does to the picture is unchanged. With ReShade installed
+  (for RenoDX HDR, for example), the two work together.
+- **Settings in REFramework's menu** (Insert), saved in `DMC5DLSS.ini`; 1.x's settings come over.
+- **Lower latency with DLSS frame generation**: Reflex's wait happens right before the game reads
+  input (keyboard and mouse, controllers), through REFramework, instead of after the game has
+  already read the frame's input. **NVIDIA Reflex**: On, or On + Boost (keeps the GPU's clocks up).
+- **The Resident Evil mods' 2.0.1 and 2.0.2 fixes**: steadier with swapchain resizes (exclusive
+  full screen, resolution changes); no crash at startup without ReShade; DLSS gets the same kind of
+  DirectX 12 objects as frame generation; buffers created by other code (such as a driver
+  library) are found.
+- **Crash logging**: crashes are logged in `DMC5DLSS.log` with where they happened, also outside
+  DMC5DLSS, and `DMC5DLSS-crash.dmp` is written next to the game.
 
 ## What it does
 
@@ -50,15 +71,23 @@ support, and REFramework for the render resolution dropdown.
   the game draws its effects, for DLSS and FSR to trust the current frame more there. It's off
   because the game also draws ambient mist as particles, which the mask then covers too.
 
-Settings are in ReShade's Add-ons tab (Home key) under DMC5DLSS: what's running at the top, then
-Settings, Status and Advanced tabs. They're saved in `ReShade.ini` under `[DMC5DLSS]`.
+Settings are in REFramework's menu (Insert key) under **DMC5DLSS**: what's running at the top,
+then Settings, Status and Advanced tabs. They're saved in `DMC5DLSS.ini` next to
+`DevilMayCry5.exe` (2.0 copies 1.x's settings from `ReShade.ini`'s `[DMC5DLSS]` section the first
+time).
 
 ## Install
 
-**With Fluffy Mod Manager**: put `DMC5DLSS-1.1.0.zip` in Fluffy Mod Manager's Devil May Cry 5
+**Updating from 1.x**: uninstall DMC5DLSS 1.x first (in Fluffy Mod Manager, or delete
+`DMC5DLSS.addon64`). While `DMC5DLSS.addon64` is still there, 2.0 stays off and says so in its
+menu section, so the two never run together.
+
+**With Fluffy Mod Manager**: put `DMC5DLSS-2.0.2.zip` in Fluffy Mod Manager's Devil May Cry 5
 `Mods` folder (or drag it onto the manager) and enable it. It installs into the game folder:
 
-- `DMC5DLSS.addon64` (the add-on) and `nvngx_dlss.dll` (NVIDIA's DLSS runtime, 310.9.16)
+- `reframework\plugins\DMC5DLSS.dll` (the plugin: everything DMC5DLSS does, including Reflex's
+  lower-latency timing)
+- `nvngx_dlss.dll` (NVIDIA's DLSS runtime, 310.9.16)
 - `streamline\` (NVIDIA's frame generation runtime, Streamline 2.14.16, with a copy of
   `nvngx_dlss.dll`)
 - `amd_fidelityfx_loader_dx12.dll`, `amd_fidelityfx_upscaler_dx12.dll` and
@@ -71,19 +100,30 @@ Settings, Status and Advanced tabs. They're saved in `ReShade.ini` under `[DMC5D
 
 Then:
 
-1. ReShade 6.8 or later with full add-on support must be installed for `DevilMayCry5.exe`
-   (DirectX 12).
-2. REFramework must be installed for the render resolution dropdown (without it, use the game's
-   Image Quality slider: 0.67 = Quality, 0.58 = Balanced, 0.5 = Performance).
-3. In the game, keep the DirectX 12 renderer and Anti-Aliasing on TAA (DLSS/FSR replace that pass).
-4. Open ReShade (Home), Add-ons tab, DMC5DLSS: upscaling is on by default (DLSS on RTX cards, FSR
+1. REFramework must be installed for `DevilMayCry5.exe` (its `dinput8.dll`; plugin API 1.15 or
+   later, as in current builds). DMC5DLSS loads as its plugin.
+2. In the game, keep the DirectX 12 renderer and Anti-Aliasing on TAA (DLSS/FSR replace that pass).
+3. Open REFramework's menu (Insert), DMC5DLSS: upscaling is on by default (DLSS on RTX cards, FSR
    otherwise); pick a render resolution and, if you like, frame generation.
 
 If the NVIDIA App has a DLSS model override for the game, it takes precedence over the model here.
 
 ## Notes
 
-- Tested at 3840x2160 with HDR (RenoDX) in exclusive full screen on an NVIDIA RTX card, with
+- 2.0.2 tested at 3840x2160 in exclusive full screen on an NVIDIA RTX card, both without ReShade
+  and with ReShade + RenoDX HDR installed: DLSS and FSR 3.1 upscaling, each with DLSS frame
+  generation 2x, Reflex at input, the settings in REFramework's menu, and resolution changes.
+- 2.0 is new code under the hood (its own DirectX 12 hooks in place of ReShade's): if something
+  that worked in 1.1.0 doesn't, `DMC5DLSS.log` next to `DevilMayCry5.exe` is the place to look,
+  and 1.1.0 can still be installed instead.
+- To cap the frame rate with DLSS frame generation, turn on V-Sync for the game in the NVIDIA app
+  or Control Panel (and leave the game's own V-Sync off): with G-SYNC, Reflex then holds it just
+  under the refresh rate.
+- At 16:10 resolutions such as 2560x1600 the game draws into a 16:9 target, which the upscaled
+  picture doesn't fit; the game's own upscaling is used there.
+- If a Steam window has focus when the game starts, the game can wait in the background; click it
+  or Alt+Tab to it.
+- Earlier testing (1.x): at 3840x2160 with HDR (RenoDX) in exclusive full screen on an NVIDIA RTX card, with
   REFramework: DLAA and DLSS Quality / Balanced / Performance in gameplay, the title menu and
   cutscenes; FSR 3.1 upscaling at every render resolution; DLSS frame generation 2x. Also tested
   with RenoDX off.
@@ -101,12 +141,14 @@ If the NVIDIA App has a DLSS model override for the game, it takes precedence ov
 
 ## Building
 
-`build.ps1` builds `bin\DMC5DLSS.addon64` with Visual Studio 2022's C++ tools (MSVC): `-Install`
-copies it, the NVIDIA and AMD runtimes and the REFramework script into the game folder;
+`build.ps1` builds `bin\DMC5DLSS.dll` (the REFramework plugin) with Visual Studio 2022's C++ tools
+(MSVC): `-Install` copies it, the NVIDIA and AMD runtimes and the REFramework script into the game
+folder (switching off a 1.x install there);
 `-Package` makes the Fluffy Mod Manager zip in `bin\release`. The runtimes aren't in the
 repository: put NVIDIA's signed `nvngx_dlss.dll` 310.9.16 in `third_party\bin`, the Streamline
 2.14.16 release's `bin\x64` in `third_party\streamline\bin\x64`, and AMD's signed FSR SDK 2.4.0 DLLs
-(`Kits\FidelityFX\signedbin`) in `third_party\fidelityfx\bin`. `docs\FINDINGS.md` describes how the
+(`Kits\FidelityFX\signedbin`) in `third_party\fidelityfx\bin`. `src\rdx` is the DirectX 12 hook
+layer that serves ReShade's add-on API in place of ReShade. `docs\FINDINGS.md` describes how the
 game renders and what the add-on changes (forked from RE2DLSS; its analysis is in
 `docs\RE2-FINDINGS.md`); `docs\FRAMEGEN.md` covers FSR and frame generation.
 

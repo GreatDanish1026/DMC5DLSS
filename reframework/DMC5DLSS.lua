@@ -1,6 +1,6 @@
 -- DMC5DLSS companion script (REFramework autorun).
 -- Sets Devil May Cry 5's Image Quality (render scale) to the DLSS mode chosen in the
--- DMC5DLSS ReShade overlay. The add-on writes the wanted scale (0 = leave the game's slider
+-- DMC5DLSS settings (REFramework menu, DMC5DLSS section). The add-on writes the wanted scale (0 = leave the game's slider
 -- alone) to reframework/data/DMC5DLSS_mode.txt; this script applies it through
 -- via.render.RenderConfig.ImageQualityRate, keeps it applied if the menu changes it, and puts the
 -- game's own value back when the mode goes back to the slider or DLSS is switched off. It writes
