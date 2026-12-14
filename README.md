@@ -1,4 +1,4 @@
-# DMC5DLSS 2.0.3
+# DMC5DLSS 2.0.4
 
 REFramework plugin for **Devil May Cry 5** (DirectX 12) that replaces the game's TAA with
 **NVIDIA DLSS** or **AMD FSR 3.1 / FSR 4**, and adds **DLSS frame generation**. The game has no
@@ -11,6 +11,12 @@ card; FSR 4: Radeon cards that support it (AMD's runtime picks). Needs **REFrame
 release v1.5.9.1 crashes with frame generation). **ReShade isn't needed any more** (2.0): DMC5DLSS hooks the game's DirectX 12
 calls itself. ReShade can stay installed for other add-ons such as RenoDX HDR, which still work
 with it.
+
+## What's new in 2.0.4
+
+- **2.0.4**: the render resolution no longer flips back and forth when something else changes the
+  game's render scale: the script holds it every frame, just before the game renders (thanks
+  colardocookie, RE2DLSS #7). Also a fix for ReShade with newer DirectX 12 runtimes.
 
 ## What's new in 2.0.3
 
@@ -98,7 +104,7 @@ time).
 `DMC5DLSS.addon64`). While `DMC5DLSS.addon64` is still there, 2.0 stays off and says so in its
 menu section, so the two never run together.
 
-**With Fluffy Mod Manager**: put `DMC5DLSS-2.0.3.zip` in Fluffy Mod Manager's Devil May Cry 5
+**With Fluffy Mod Manager**: put `DMC5DLSS-2.0.4.zip` in Fluffy Mod Manager's Devil May Cry 5
 `Mods` folder (or drag it onto the manager) and enable it. It installs into the game folder:
 
 - `reframework\plugins\DMC5DLSS.dll` (the plugin: everything DMC5DLSS does, including Reflex's
